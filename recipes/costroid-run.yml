@@ -1,6 +1,6 @@
-# Runs Claude Code on a pull request under a budget, then reports what it cost.
-# docs/recipes.md lists what it needs. Each push to the pull request runs the
-# agent again, with a budget of USD 5 for each run.
+# Runs Claude Code on a pull request under a cap, then reports what it cost.
+# https://docs.costroid.com/recipes lists what it needs. Each push to the pull
+# request runs the agent again, with a cap of USD 5 for each run.
 name: costroid
 
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   agent:
-    # Same-repository branches only. A first contributor needs the maintainer's label.
+    # Same-repository branches only. A first-time contributor needs the maintainer's label.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && (github.event.action != 'labeled' || github.event.label.name == 'costroid-agent')
@@ -28,7 +28,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Block mode: the job reaches only these hosts. docs/recipes.md says why each is here.
+      # Block mode: the job reaches only these hosts. https://docs.costroid.com/recipes says why each is here.
       - uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
           egress-policy: block
@@ -46,14 +46,18 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Install Claude Code
-        run: npm install --global @anthropic-ai/claude-code@2.1.316
+        # npm runs no install script. Claude Code's own, which places its
+        # native binary, is run by its path.
+        run: |
+          npm install --global --ignore-scripts @anthropic-ai/claude-code@2.1.316
+          node "$(npm root --global)/@anthropic-ai/claude-code/install.cjs"
       - name: Write the pull request's diff
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: git diff "$BASE...$HEAD" > pull-request.diff
       - name: Run Claude Code under the budget
-        uses: Costroid/costroid/action@29118a8b07775c07c253860ab3e69c2e945eda7c # v1.0.0-alpha.48
+        uses: Costroid/costroid/action@67752874099d10a972b777877f13bafcbb6a5167 # v1.0.0-alpha.49
         env:
           OTEL_LOG_USER_PROMPTS: "0"
           OTEL_LOG_ASSISTANT_RESPONSES: "0"
@@ -95,7 +99,7 @@ jobs:
   ingest:
     needs: agent
     # Sends to a ledger when COSTROID_INGEST_URL is set, and to Costroid
-    # Platform when COSTROID_PLATFORM_URL is. docs/export.md says how.
+    # Platform when COSTROID_PLATFORM_URL is. https://docs.costroid.com/export says how.
     if: >-
       always() && needs.agent.result != 'skipped'
       && (vars.COSTROID_INGEST_URL != '' || vars.COSTROID_PLATFORM_URL != '')
@@ -104,7 +108,7 @@ jobs:
     permissions:
       id-token: write
     steps:
-      - uses: Costroid/costroid/action@29118a8b07775c07c253860ab3e69c2e945eda7c # v1.0.0-alpha.48
+      - uses: Costroid/costroid/action@67752874099d10a972b777877f13bafcbb6a5167 # v1.0.0-alpha.49
         with:
           stage: ingest
           ingest-url: ${{ vars.COSTROID_INGEST_URL }}
@@ -126,7 +130,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: Costroid/costroid/action@29118a8b07775c07c253860ab3e69c2e945eda7c # v1.0.0-alpha.48
+      - uses: Costroid/costroid/action@67752874099d10a972b777877f13bafcbb6a5167 # v1.0.0-alpha.49
         with:
           stage: report
           # A skipped agent job then reads as skipped, not as a run with no rows.
